@@ -27,8 +27,12 @@ and one layer. For a substantial goal, make the following reasoning reviewable.
    the owning source; preserve shared behavior unless a requirement or evidence
    demands divergence. Do not add configuration or abstractions for hypothetical
    variants. For substantial API/data-shape choices, sketch representative
-   caller code first; name access patterns, ownership and tradeoffs before
-   settling signatures. Preserve deliberate protocol and migration boundaries.
+   caller code first, then two structurally different shapes (types,
+   signatures, module boundaries); name access patterns and tradeoffs before
+   settling signatures. Choose the shape where each piece of state has one
+   writer, each task has one supported way, a list needed in two places is
+   derived from one or checked against it, and callers need to know least.
+   Preserve deliberate protocol and migration boundaries.
    Include dependencies required for the outcome; defer unnecessary
    adjacent improvements. Broader inspection does not expand authorization.
 4. **Make handoffs explicit.** For each boundary the change touches, identify
@@ -50,9 +54,17 @@ and one layer. For a substantial goal, make the following reasoning reviewable.
    give overlapping files one owner and name who owns the handoffs. Track real blocking dependencies in the existing issue tracker.
    Deliver the smallest usable slice through the complete path. Update the
    plan when evidence changes it; avoid deploying between tiny related edits.
+   When the same workaround or special case appears a second time in unrelated
+   code, stop patching and return to step 3 with the new constraint. Report a
+   redesign that exceeds the request instead of starting it.
 7. **Verify the outcome.** Exercise the integrated path at real entry points,
    including relevant roles, a failure/recovery case, and the downstream result.
-   Use authorized sandbox or controlled checks for external effects. Distinguish
+   Use authorized sandbox or controlled checks for external effects. For a
+   migration, consolidation or refactor, record the existing behavior before
+   changing it (command output, rendered page, record counts, the rules an
+   instruction file carries) and compare the new path against that record.
+   Match it, known bugs included: fix a bug in a separate change so old and
+   new stay comparable, and name any difference you keep on purpose. Distinguish
    implemented, connected, verified, and blocked; passing component tests is
    not proof of a working journey. Report missing access or human decisions
    precisely and continue other authorized work. Finish when the original

@@ -5,6 +5,7 @@ import datetime as dt
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 
@@ -33,6 +34,10 @@ TITLE_CHARS = 120
 LIVE_HOURS = 8
 LIVE_LIMIT = 50
 MAX_TRANSCRIPT_SIZE_MB = 50  # Skip files larger than this
+SKILL_FILE_RE = re.compile(r"/skills/([A-Za-z0-9][\w.-]*)/SKILL\.md")
+SKILL_TAG_RE = re.compile(r"<skill>\s*<name>([^<]+)</name>")
+SKILL_BASE = "Base directory for this skill: "
+SKILL_READ_TOOLS = {"Read", "ReadFile", "read_file", "exec", "exec_command"}
 
 
 def text_blocks(content, allowed):
@@ -269,7 +274,7 @@ def cloud_transcript_root():
     return Path("/tmp/cursor/cloud-agent-transcripts")
 
 
-def paths_for(agent):
+def paths_for(agent, subagents=False):
     home = home_dir()
     if agent in {"all", "codex"}:
         yield from home.glob(".codex/sessions/**/*.jsonl")
@@ -277,7 +282,7 @@ def paths_for(agent):
         yield from (
             path
             for path in home.glob(".claude/projects/**/*.jsonl")
-            if "subagents" not in path.parts
+            if subagents or "subagents" not in path.parts
         )
     if agent in {"all", "grok"}:
         yield from home.glob(".grok/sessions/**/chat_history.jsonl")
@@ -456,6 +461,82 @@ def search_sessions(args):
         )))
 
 
+def skill_loads(item):
+    """Skills one record loaded. A skill listed in a prompt is not a load."""
+    calls = [(call.get("name"), call.get("arguments"))
+             for call in item.get("tool_calls") or [] if isinstance(call, dict)]
+    texts = []
+    payload = item.get("payload")
+    if item.get("type") == "response_item" and isinstance(payload, dict):
+        if payload.get("type") in {"custom_tool_call", "function_call"}:
+            calls.append((payload.get("name"), payload.get("input") or payload.get("arguments")))
+        elif payload.get("type") == "message" and payload.get("role") == "user":
+            texts.append(text_blocks(payload.get("content"), TEXT_TYPES))
+    role = item.get("role") or item.get("type")
+    message = item.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, str):
+        content = [{"type": "text", "text": content}]
+    for block in content if role in {"user", "assistant"} and isinstance(content, list) else ():
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "tool_use":
+            calls.append((block.get("name"), block.get("input")))
+        elif block.get("type") == "text" and role == "user":
+            texts.append(block.get("text") or "")
+    found = set()
+    for name, arguments in calls:
+        if name == "Skill" and isinstance(arguments, dict):
+            found.add(str(arguments.get("skill") or "").rsplit(":", 1)[-1])
+        elif name in SKILL_READ_TOOLS:
+            found.update(SKILL_FILE_RE.findall(
+                arguments if isinstance(arguments, str) else json.dumps(arguments)))
+    for text in texts:
+        text = text.lstrip()
+        if text.startswith(SKILL_BASE):
+            found.add(text[len(SKILL_BASE):].split(None, 1)[0].rstrip("/").rsplit("/", 1)[-1])
+        found.update(name.strip() for name in SKILL_TAG_RE.findall(text[:200]))
+    found.discard("")
+    return found
+
+
+def skill_sessions(args):
+    cutoff = cutoff_from(args.since_hours)
+    scanned, loaded, rows = {}, {}, {}
+    for path in paths_for(args.agent, subagents=True):
+        agent = agent_for(path)
+        newest, _session, cwd, _messages, _title, created = read_session(path, agent)
+        if not in_window(membership_ts(agent, newest, created, harvest=True), cutoff):
+            continue
+        if not in_workspace(cwd, args.workspace):
+            continue
+        scanned[agent] = scanned.get(agent, 0) + 1
+        names = set()
+        with path.open(errors="replace") as handle:
+            for line in handle:
+                if "kill" not in line and "SKILL" not in line:
+                    continue
+                try:
+                    item = json.loads(line)
+                except (json.JSONDecodeError, ValueError):
+                    continue
+                if isinstance(item, dict):
+                    names |= skill_loads(item)
+        loaded[agent] = loaded.get(agent, 0) + bool(names)
+        for name in names:
+            row = rows.setdefault(name, [0, None, set()])
+            row[0] += 1
+            row[1] = max(filter(None, (row[1], newest)), default=None)
+            row[2].add(agent)
+    for name, (count, last, agents) in sorted(rows.items(), key=lambda row: (-row[1][0], row[0])):
+        print("\t".join((name, str(count), last.isoformat() if last else "-", ",".join(sorted(agents)))))
+    for agent in AGENTS[1:] if args.agent == "all" else (args.agent,):
+        hits = loaded.get(agent, 0)
+        note = "" if hits else " (not measured)"
+        print(f"{agent}: {scanned.get(agent, 0)} transcripts scanned, {hits} loaded a skill{note}",
+              file=sys.stderr)
+
+
 TOKEN_FIELDS = ("input_tokens", "cached_input_tokens", "output_tokens",
                 "reasoning_output_tokens", "total_tokens")
 
@@ -541,6 +622,11 @@ def main():
     searching.add_argument("--max-hits", type=int, default=50)
     searching.add_argument("terms", nargs="+")
     searching.set_defaults(run=search_sessions)
+    skills = commands.add_parser("skills", help="sessions that loaded each skill")
+    skills.add_argument("--agent", choices=AGENTS, default="all")
+    skills.add_argument("--since-hours", type=float)
+    skills.add_argument("--workspace", help="include only sessions from this directory or its children")
+    skills.set_defaults(run=skill_sessions)
     args = parser.parse_args()
     try:
         args.run(args)

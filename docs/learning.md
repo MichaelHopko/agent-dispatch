@@ -7,7 +7,7 @@ lib/learning/session-transcripts.py list --workspace /path/to/project --since-ho
 lib/learning/session-transcripts.py extract /path/to/session.jsonl
 ```
 
-Use `search` to find a conversation by terms, `live` to show recent sessions, and `usage PATH --turn-id ID` to summarize native Codex token counts. `--help` lists the options for each command.
+Use `search` to find a conversation by terms, `live` to show recent sessions, `usage PATH --turn-id ID` to summarize native Codex token counts, and `skills` to count the transcripts that loaded each skill. `--help` lists the options for each command.
 
 ## Queue a session
 

@@ -34,8 +34,10 @@ It is a condensed text file (USER:/ASST: lines, tool output removed) when the
 path ends in .txt; do not go looking for the raw JSONL.
 
 Extract ONLY durable learnings: user corrections, conventions established by
-evidence, and facts that would change a future decision. Exclude routine
-status updates, individual business records, and existing instructions.
+evidence, facts that would change a future decision, and context the user had
+to supply by hand that the agent could have fetched or loaded itself (a link,
+an ID, a log, the name of a skill). Exclude routine status updates, individual
+business records, and existing instructions.
 
 For each learning output one JSON object on its own line with exactly these
 keys: "learning" (one sentence), "why" (the receipt — the quote, command, or

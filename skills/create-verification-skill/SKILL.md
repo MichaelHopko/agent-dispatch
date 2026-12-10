@@ -24,6 +24,11 @@ Make the instructions usable by an agent that has never seen the project:
 - **Launch.** Exact existing commands, isolated ports/profiles/data, required
   environment names, and the signal that a usable app is ready. A process
   answering a health request does not prove migrations or login completed.
+  It must work from a fresh checkout and empty data: include every
+  dependency, environment, migration and seed step. A CLI or terminal app
+  has no server: build once, then give each drive its own terminal session
+  and state directory. Where two instances cannot run side by side, say so
+  and never drive one instance from two runs.
 - **Doctor.** Read-only confirmation of expected build/version, instance and
   port ownership, auth and required services. Check it before driving an
   unfamiliar existing instance; never take over the user's session.
@@ -49,12 +54,21 @@ Missing fixture preconditions are coverage gaps, not grounds to weaken checks.
 
 ## Prove and maintain it
 
-Run the written instructions from launch through doctor, one mapped journey,
-evidence capture and cleanup. Confirm the artifacts survive and the observed
-result matches expectations. Exercise other mapped paths when the change needs
-them; mark unexercised paths explicitly. An unrun recipe is a draft.
+Run the written instructions in a fresh checkout, from launch through doctor,
+one mapped journey, evidence capture and cleanup. Confirm the artifacts
+survive and the observed result matches expectations. Exercise other mapped
+paths when the change needs them; mark unexercised paths explicitly. An unrun
+recipe is a draft.
 
 When behavior changes, update its mapped path and rerun affected instructions.
+When a mapped path and the app disagree, run the doctor again, then find the
+cause before editing. A wrong description, or a change the history shows was
+intended: correct the index entry. A working app the recipe cannot drive: fix
+the driving steps or helper it owns, and drive the path again. Otherwise
+report a possible regression; do not change the index to match it or fix
+product code here. A path that cannot be reached stays unverified: name the
+missing precondition and the route tried.
+
 If verification uses a stand-in, name setup it supplied that the real target
 does not and retain those target checks as unverified. Do not schedule upkeep,
 perform customer sends or change production to test the instructions.
