@@ -18,7 +18,8 @@ CONFIG = Path(os.getenv("MANAGER_CONFIG", CONFIG_HOME / "manager"))
 PROFILES = Path(os.getenv("QUOTA_DISPATCH_CONFIG", CONFIG if (CONFIG / "order").exists()
                          else CONFIG_HOME / "quota-dispatcher"))
 STATE = Path(os.getenv("QUOTA_DISPATCH_STATE", Path(os.getenv("XDG_STATE_HOME", HOME / ".local/state")) / "quota-dispatcher"))
-BUILTINS = {"claude": "claude", "codex": "codex", "grok": "grok", "cursor": "agent"}
+DEFAULTS = {"claude": "claude", "codex": "codex", "grok": "grok", "cursor": "agent"}
+BUILTINS = {**DEFAULTS, "agy": "agy"}
 
 
 def fail(message, code=2):
@@ -44,10 +45,10 @@ def valid(name):
     return name
 
 
-def order():
+def order(pinned):
     file = PROFILES / "order"
     if not file.exists():
-        return list(BUILTINS)
+        return list(BUILTINS if pinned else DEFAULTS)
     return list(dict.fromkeys(valid(line) for line in map(str.strip, file.read_text().splitlines())
                               if line and not line.startswith("#")))
 
@@ -71,6 +72,7 @@ def signed_out(name):
     # signed-out response while allowing the CLI to handle unknown formats.
     commands = {"claude": ["claude", "auth", "status"],
                 "codex": ["codex", "login", "status"],
+                "agy": ["agy", "usage", "--json"],
                 "cursor": ["agent", "status", "--format", "json"],
                 "grok": ["grok", "models"]}
     try:
@@ -79,6 +81,8 @@ def signed_out(name):
     except (OSError, subprocess.TimeoutExpired):
         return False
     output = result.stdout + result.stderr
+    if name == "agy" and b"please sign in" in output.lower():
+        return True
     return bool(re.search(rb'not (logged in|authenticated)|"(isAuthenticated|loggedIn)"\s*:\s*false', output, re.I))
 
 
@@ -94,7 +98,7 @@ def inspect(name, mode):
     if remaining > 0:
         return f"cooldown ({remaining}s)", None
     if not custom and signed_out(name):
-        return "signed out", None
+        return ("signed out (run agy to sign in)" if name == "agy" else "signed out"), None
     meter = profile / "usage"
     usage = capture([meter]) if executable(meter) else ""
     if not custom and not executable(meter):
@@ -139,7 +143,7 @@ def launch(name, mode, args, raw):
         instructions = Path(os.getenv("MANAGER_BRIEF", ROOT / "lib/manager.md")).read_text().strip()
         prompt = task if raw else instructions + "\n\n" + (task or "Ask what to work on.")
         flags = {"claude": ["-p"], "codex": ["exec", "--skip-git-repo-check"],
-                 "grok": ["-p"], "cursor": ["-p"]} if mode == "run" else {}
+                 "grok": ["-p"], "cursor": ["-p"], "agy": ["-p"]} if mode == "run" else {"agy": ["-i"]}
         command = [BUILTINS[name], *flags.get(name, []), prompt]
     if mode == "chat":
         os.execvp(str(command[0]), command)
@@ -308,7 +312,7 @@ def main(args, raw=False):
                     continue
                 subprocess.run([ROOT / "manager", *words])
 
-    names = order()
+    names = order(opts.agent)
     if command == "status":
         for name in names:
             reason, pct = inspect(name, "run")

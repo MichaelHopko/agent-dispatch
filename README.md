@@ -18,6 +18,8 @@ manager run "Summarize this workspace"
 
 `manager "goal"` opens an interactive session in the terminal. `manager run` runs headlessly, accepts a goal as arguments or stdin, and returns the provider output and exit status. Use `manager -a grok` for an interactive Grok session, or `manager run --agent codex "Review the current branch"` for a headless job pinned to Codex. Keep the checkout in place because the installed commands link to it. Run Manager from the workspace you want the agent to use.
 
+For [Google Antigravity CLI](https://antigravity.google/docs/cli/reference/), run `agy` once to sign in. Use `manager -a agy` for a session or `manager run -a agy "Review this branch"` for a single job. Antigravity stays out of automatic routing by default. If you use an `order` file, include `agy` there to allow both pinned and automatic selection.
+
 ## Routing
 
 Manager checks provider usage windows before launch. A window at zero or an active cooldown excludes an agent. Unknown usage remains eligible. When possible Manager reserves agents below 15% and rotates among eligible agents with measured quota. If every reading is unknown it follows configured order. Provider usage formats and endpoints can vary with CLI version. Provider permission settings govern tool execution.

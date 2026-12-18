@@ -15,6 +15,39 @@ printf '%s\n' "$@"
 AGENT
 cp "$tmp/bin/grok" "$tmp/bin/codex"
 chmod +x "$tmp/bin/"*
+(
+  cat > "$tmp/bin/agy" <<'AGENT'
+#!/bin/sh
+test "$#" = 2 || exit 2
+if [ "$*" = 'usage --json' ]; then
+  if [ "${SIGNED_OUT:-}" = 1 ]; then
+    echo 'Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.' >&2
+    exit 1
+  fi
+  echo '{}'
+else
+  printf '%s\n' "$@"
+fi
+AGENT
+  chmod +x "$tmp/bin/agy"
+  if ./manager pick -a agy 2>"$tmp/error"; then exit 1; fi
+  grep -q 'outside configured order' "$tmp/error"
+  export QUOTA_DISPATCH_CONFIG="$tmp/default" AGENT_RUNTIME_REMAINING_STUB='week 80% left'
+  cp "$tmp/bin/grok" "$tmp/bin/claude"
+  cp "$tmp/bin/grok" "$tmp/bin/agent"
+  test "$(./manager status | cut -f1)" = "$(printf 'claude\ncodex\ngrok\ncursor')"
+  test "$(./manager pick -a agy)" = agy
+  test "$(./manager -a agy)" = "$(printf '%s\n' -i "$(cat lib/manager.md)" '' 'Ask what to work on.')"
+  export MANAGER_BRIEF="$tmp/brief"
+  echo 'Test brief' > "$MANAGER_BRIEF"
+  test "$(./manager --agent agy 'chat goal')" = "$(printf '%s\n' -i 'Test brief' '' 'chat goal')"
+  test "$(./manager run -a agy 'headless goal')" = "$(printf '%s\n' -p 'Test brief' '' 'headless goal')"
+  if SIGNED_OUT=1 ./manager run -a agy blocked 2>"$tmp/error"; then exit 1; fi
+  grep -q 'agy: signed out (run agy to sign in)' "$tmp/error"
+  mkdir "$QUOTA_DISPATCH_CONFIG"
+  echo agy > "$QUOTA_DISPATCH_CONFIG/order"
+  test "$(./manager pick)" = agy
+)
 test "$(./manager pick)" = grok
 ./manager -a grok 'interactive goal' | grep -qx 'interactive goal'
 ./manager run --agent grok 'headless goal' | grep -qx 'headless goal'
